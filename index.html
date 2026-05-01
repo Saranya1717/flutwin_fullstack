@@ -1,0 +1,3187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FluTwin — Influenza Digital Twin System</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap");
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      :root {
+        --bg: #0d0f14;
+        --sur: #141720;
+        --sur2: #1c2030;
+        --sur3: #232840;
+        --brd: #2a3050;
+        --brd2: #3a4570;
+        --acc: #00e5ff;
+        --red: #ff4b6e;
+        --amb: #ffb830;
+        --grn: #a8ff3e;
+        --txt: #e8eaf2;
+        --txt2: #8a90a8;
+        --txt3: #4a5070;
+        --mono: "Space Mono", monospace;
+        --ui: "DM Sans", sans-serif;
+      }
+      body {
+        background: var(--bg);
+        color: var(--txt);
+        font-family: var(--ui);
+        min-height: 100vh;
+      }
+
+      /* ── NAV ── */
+      .nav {
+        height: 52px;
+        background: var(--sur);
+        border-bottom: 1px solid var(--brd);
+        display: flex;
+        align-items: center;
+        padding: 0 20px;
+        position: sticky;
+        top: 0;
+        z-index: 100;
+      }
+      .brand {
+        font-family: var(--mono);
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--acc);
+        letter-spacing: 0.06em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-right: 28px;
+      }
+      .brand::before {
+        content: "";
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--acc);
+        animation: glow 2s infinite;
+      }
+      @keyframes glow {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 rgba(0, 229, 255, 0.4);
+        }
+        50% {
+          box-shadow: 0 0 0 5px rgba(0, 229, 255, 0);
+        }
+      }
+      .nav-tabs {
+        display: flex;
+        gap: 2px;
+      }
+      .nav-tab {
+        font-size: 12px;
+        font-weight: 500;
+        padding: 6px 16px;
+        border-radius: 6px;
+        border: none;
+        background: transparent;
+        color: var(--txt2);
+        cursor: pointer;
+        font-family: var(--ui);
+      }
+      .nav-tab:hover {
+        background: var(--sur2);
+        color: var(--txt);
+      }
+      .nav-tab.on {
+        background: var(--sur3);
+        color: var(--acc);
+        border: 1px solid var(--brd2);
+      }
+      .nav-right {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .api-status {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 10px;
+        font-family: var(--mono);
+      }
+      .api-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+      }
+      .api-ok .api-dot {
+        background: var(--grn);
+        animation: glow2 1.8s infinite;
+      }
+      .api-err .api-dot {
+        background: var(--red);
+      }
+      .api-ok {
+        color: var(--grn);
+      }
+      .api-err {
+        color: var(--red);
+      }
+      @keyframes glow2 {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.3;
+        }
+      }
+      .clk {
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--txt3);
+      }
+
+      /* ── PAGE ── */
+      .page {
+        display: none;
+      }
+      .page.on {
+        display: block;
+        animation: fade 0.2s ease;
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* ════════════════════
+   PAGE 1 DASHBOARD
+════════════════════ */
+      .dash {
+        padding: 14px;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        gap: 10px;
+        height: calc(100vh - 52px);
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+      }
+      .mc {
+        background: var(--sur);
+        border: 1px solid var(--brd);
+        border-radius: 10px;
+        padding: 11px 14px;
+      }
+      .mc-lbl {
+        font-size: 9px;
+        color: var(--txt3);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 3px;
+        font-family: var(--mono);
+      }
+      .mc-val {
+        font-size: 24px;
+        font-weight: 600;
+        color: var(--txt);
+        line-height: 1;
+        margin-bottom: 2px;
+      }
+      .mc-sub {
+        font-size: 10px;
+      }
+      .cup {
+        color: var(--red);
+      }
+      .cdn {
+        color: var(--amb);
+      }
+      .cok {
+        color: var(--acc);
+      }
+      .cgn {
+        color: var(--grn);
+      }
+      .dash-main {
+        display: grid;
+        grid-template-columns: 1fr 310px;
+        gap: 10px;
+        overflow: hidden;
+        min-height: 0;
+      }
+      .map-card {
+        background: var(--sur);
+        border: 1px solid var(--brd);
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .map-hdr {
+        padding: 9px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--brd);
+        flex-shrink: 0;
+      }
+      .map-title {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--txt);
+      }
+      .vbtns {
+        display: flex;
+        gap: 2px;
+      }
+      .vb {
+        font-size: 9px;
+        padding: 3px 9px;
+        border: 1px solid var(--brd2);
+        border-radius: 4px;
+        cursor: pointer;
+        background: transparent;
+        color: var(--txt2);
+        font-family: var(--ui);
+      }
+      .vb.on {
+        background: rgba(0, 229, 255, 0.1);
+        color: var(--acc);
+        border-color: var(--acc);
+      }
+      #dmap {
+        flex: 1;
+        width: 100%;
+        display: block;
+        cursor: crosshair;
+        min-height: 0;
+      }
+      .map-foot {
+        padding: 5px 14px;
+        border-top: 1px solid var(--brd);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .grad {
+        height: 5px;
+        width: 90px;
+        border-radius: 3px;
+        background: linear-gradient(
+          to right,
+          #a8ff3e,
+          #00e5ff,
+          #ffb830,
+          #ff4b6e
+        );
+      }
+      .mfl {
+        font-size: 9px;
+        color: var(--txt3);
+        font-family: var(--mono);
+      }
+      .rpanel {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        overflow-y: auto;
+      }
+      .pcard {
+        background: var(--sur);
+        border: 1px solid var(--brd);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .phdr {
+        padding: 7px 11px;
+        border-bottom: 1px solid var(--brd);
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.09em;
+        color: var(--txt3);
+        text-transform: uppercase;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .phdr b {
+        color: var(--acc);
+        font-family: var(--mono);
+      }
+      .seir-g {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      .sc {
+        padding: 7px 11px;
+        border-right: 1px solid var(--brd);
+        border-bottom: 1px solid var(--brd);
+      }
+      .sc:nth-child(even) {
+        border-right: none;
+      }
+      .sc:nth-last-child(-n + 2) {
+        border-bottom: none;
+      }
+      .sk {
+        font-size: 8px;
+        color: var(--txt3);
+        font-family: var(--mono);
+      }
+      .sv {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--txt);
+        font-family: var(--mono);
+      }
+      .sfull {
+        padding: 7px 11px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--brd);
+      }
+      .sfull:last-child {
+        border-bottom: none;
+      }
+      .zi {
+        padding: 6px 11px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        border-bottom: 1px solid rgba(42, 48, 80, 0.4);
+        transition: 0.1s;
+      }
+      .zi:hover {
+        background: var(--sur2);
+      }
+      .zi.sel {
+        background: var(--sur3);
+      }
+      .zdot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .zn {
+        font-size: 11px;
+        color: var(--txt);
+        flex: 1;
+        font-weight: 500;
+      }
+      .zc {
+        font-size: 10px;
+        color: var(--txt2);
+        font-family: var(--mono);
+        margin-right: 4px;
+      }
+      .rb {
+        font-size: 8px;
+        padding: 2px 5px;
+        border-radius: 3px;
+        font-weight: 600;
+      }
+      .rb-c {
+        background: rgba(255, 75, 110, 0.15);
+        color: #ff6b85;
+        border: 1px solid rgba(255, 75, 110, 0.3);
+      }
+      .rb-h {
+        background: rgba(255, 184, 48, 0.15);
+        color: #ffb830;
+        border: 1px solid rgba(255, 184, 48, 0.3);
+      }
+      .rb-m {
+        background: rgba(0, 229, 255, 0.1);
+        color: var(--acc);
+        border: 1px solid rgba(0, 229, 255, 0.2);
+      }
+      .rb-l {
+        background: rgba(168, 255, 62, 0.1);
+        color: var(--grn);
+        border: 1px solid rgba(168, 255, 62, 0.2);
+      }
+      .al {
+        padding: 7px 11px;
+        display: flex;
+        gap: 7px;
+        border-bottom: 1px solid rgba(42, 48, 80, 0.4);
+      }
+      .al:last-child {
+        border-bottom: none;
+      }
+      .ai {
+        width: 17px;
+        height: 17px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 9px;
+        font-weight: 700;
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+      .ai-c {
+        background: rgba(255, 75, 110, 0.2);
+        color: #ff6b85;
+      }
+      .ai-h {
+        background: rgba(255, 184, 48, 0.2);
+        color: #ffb830;
+      }
+      .ai-i {
+        background: rgba(0, 229, 255, 0.1);
+        color: var(--acc);
+      }
+      .am {
+        font-size: 10px;
+        color: var(--txt2);
+        line-height: 1.5;
+      }
+      .at {
+        font-size: 9px;
+        color: var(--txt3);
+        margin-top: 1px;
+        font-family: var(--mono);
+      }
+      .dash-bot {
+        background: var(--sur);
+        border: 1px solid var(--brd);
+        border-radius: 10px;
+        padding: 9px 14px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .trend-wrap {
+        flex: 1;
+      }
+      .tlbl {
+        font-size: 9px;
+        color: var(--txt3);
+        font-family: var(--mono);
+        margin-bottom: 3px;
+      }
+      .ch-wrap {
+        position: relative;
+        height: 78px;
+      }
+      .fc-card {
+        width: 175px;
+        background: var(--sur2);
+        border: 1px solid var(--brd);
+        border-radius: 8px;
+        padding: 9px 12px;
+        flex-shrink: 0;
+      }
+      .fc-lbl {
+        font-size: 9px;
+        color: var(--txt3);
+        font-family: var(--mono);
+        margin-bottom: 3px;
+      }
+      .fc-val {
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--red);
+        font-family: var(--mono);
+      }
+      .fc-sub {
+        font-size: 9px;
+        color: var(--txt3);
+        margin-top: 2px;
+      }
+
+      /* ════════════════════
+   PAGE 2 HEATMAP
+════════════════════ */
+      .hm-app {
+        height: calc(100vh - 52px);
+        display: grid;
+        grid-template-rows: 42px 1fr;
+      }
+      .hmbar {
+        background: var(--sur);
+        border-bottom: 1px solid var(--brd);
+        display: flex;
+        align-items: center;
+        padding: 0 14px;
+        gap: 0;
+      }
+      .mseg {
+        display: flex;
+        gap: 1px;
+        background: var(--brd);
+        border-radius: 4px;
+        overflow: hidden;
+        margin-right: 14px;
+      }
+      .mb {
+        font-size: 10px;
+        padding: 4px 11px;
+        background: transparent;
+        border: none;
+        color: var(--txt2);
+        cursor: pointer;
+        font-family: var(--ui);
+        font-weight: 500;
+      }
+      .mb.on {
+        background: var(--sur3);
+        color: var(--txt);
+      }
+      .tbsep {
+        width: 1px;
+        height: 18px;
+        background: var(--brd);
+        margin: 0 10px;
+      }
+      .tbkv {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        margin-right: 12px;
+      }
+      .tbk {
+        font-size: 9px;
+        color: var(--txt3);
+        font-family: var(--mono);
+      }
+      .tbv {
+        font-size: 9px;
+        color: var(--acc);
+        font-family: var(--mono);
+        font-weight: 700;
+      }
+      .hm-body {
+        display: grid;
+        grid-template-columns: 252px 1fr 222px;
+        overflow: hidden;
+      }
+      .hm-left {
+        background: var(--sur);
+        border-right: 1px solid var(--brd);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .shdr {
+        padding: 7px 11px;
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.09em;
+        color: var(--txt3);
+        text-transform: uppercase;
+        border-bottom: 1px solid var(--brd);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .shdr b {
+        color: var(--acc);
+        font-family: var(--mono);
+      }
+      .ptscroll {
+        flex: 1;
+        overflow-y: auto;
+        padding: 5px;
+      }
+      .ptscroll::-webkit-scrollbar {
+        width: 3px;
+      }
+      .ptscroll::-webkit-scrollbar-thumb {
+        background: var(--brd2);
+      }
+      .pt {
+        padding: 6px 8px;
+        border-radius: 5px;
+        border: 1px solid transparent;
+        cursor: pointer;
+        margin-bottom: 2px;
+        transition: 0.1s;
+      }
+      .pt:hover,
+      .pt.sel {
+        background: var(--sur2);
+        border-color: var(--brd);
+      }
+      .pth {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-bottom: 2px;
+      }
+      .ptd {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .ptn {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--txt);
+        flex: 1;
+      }
+      .ptx {
+        font-size: 14px;
+        color: var(--txt3);
+        cursor: pointer;
+        line-height: 1;
+      }
+      .ptx:hover {
+        color: var(--red);
+      }
+      .ptll {
+        font-family: var(--mono);
+        font-size: 8px;
+        color: var(--txt3);
+        margin-bottom: 2px;
+      }
+      .ptbr {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .ptbg {
+        flex: 1;
+        height: 2px;
+        background: var(--sur3);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .ptbf {
+        height: 100%;
+        border-radius: 2px;
+      }
+      .ptpct {
+        font-family: var(--mono);
+        font-size: 8px;
+        color: var(--txt2);
+        width: 22px;
+        text-align: right;
+      }
+      .slbox {
+        padding: 9px 11px;
+        border-top: 1px solid var(--brd);
+      }
+      .slr {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-bottom: 6px;
+      }
+      .sll {
+        font-size: 9px;
+        color: var(--txt3);
+        width: 58px;
+        font-family: var(--mono);
+      }
+      input[type="range"] {
+        flex: 1;
+        -webkit-appearance: none;
+        height: 3px;
+        background: var(--sur3);
+        border-radius: 2px;
+        outline: none;
+        cursor: pointer;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--acc);
+        cursor: pointer;
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--acc);
+        border: none;
+      }
+      .slv {
+        font-family: var(--mono);
+        font-size: 8px;
+        color: var(--acc);
+        width: 22px;
+        text-align: right;
+      }
+      .lybox {
+        padding: 7px 11px;
+        border-top: 1px solid var(--brd);
+      }
+      .lyrow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 3px 0;
+      }
+      .lyn {
+        font-size: 10px;
+        color: var(--txt2);
+      }
+      .tog {
+        width: 28px;
+        height: 15px;
+        border-radius: 8px;
+        border: none;
+        cursor: pointer;
+        position: relative;
+        transition: 0.2s;
+        outline: none;
+      }
+      .tog.on {
+        background: var(--acc);
+      }
+      .tog.off {
+        background: var(--sur3);
+        border: 1px solid var(--brd2);
+      }
+      .tog::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: #fff;
+        transition: 0.2s;
+      }
+      .tog.on::after {
+        left: 15px;
+      }
+      .tog.off::after {
+        left: 2px;
+      }
+      .hm-map {
+        position: relative;
+        background: #080a10;
+        overflow: hidden;
+      }
+      #bc,
+      #hc,
+      #oc {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .cbar {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 22px;
+        background: rgba(13, 15, 20, 0.92);
+        border-top: 1px solid var(--brd);
+        display: flex;
+        align-items: center;
+        padding: 0 10px;
+        gap: 16px;
+      }
+      .cbi {
+        font-family: var(--mono);
+        font-size: 8px;
+        color: var(--txt3);
+      }
+      .cbi b {
+        color: var(--txt2);
+      }
+      .hm-right {
+        background: var(--sur);
+        border-left: 1px solid var(--brd);
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+      }
+      .hm-right::-webkit-scrollbar {
+        width: 3px;
+      }
+      .hm-right::-webkit-scrollbar-thumb {
+        background: var(--brd2);
+      }
+      .cmgrid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+        padding: 8px;
+      }
+      .cmi {
+        border-radius: 4px;
+        overflow: hidden;
+        cursor: pointer;
+        border: 2px solid transparent;
+        transition: 0.15s;
+      }
+      .cmi.on {
+        border-color: var(--acc);
+      }
+      .cmbar {
+        height: 14px;
+        width: 100%;
+      }
+      .cmlbl {
+        font-size: 8px;
+        color: var(--txt2);
+        text-align: center;
+        padding: 2px;
+        background: var(--sur2);
+        font-family: var(--mono);
+      }
+      .statbox {
+        padding: 9px 11px;
+        border-top: 1px solid var(--brd);
+      }
+      .str {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 3px 0;
+        border-bottom: 1px solid rgba(42, 48, 80, 0.3);
+      }
+      .str:last-child {
+        border-bottom: none;
+      }
+      .stk {
+        font-size: 9px;
+        color: var(--txt3);
+      }
+      .stv {
+        font-size: 11px;
+        color: var(--txt);
+        font-family: var(--mono);
+        font-weight: 700;
+      }
+      .rdist {
+        padding: 9px 11px;
+        border-top: 1px solid var(--brd);
+      }
+      .rdrow {
+        margin-bottom: 7px;
+      }
+      .rdlbl {
+        display: flex;
+        justify-content: space-between;
+        font-size: 8px;
+        margin-bottom: 2px;
+      }
+      .rdlbl span:first-child {
+        color: var(--txt3);
+      }
+      .rdlbl span:last-child {
+        font-family: var(--mono);
+        color: var(--txt2);
+      }
+      .rdbg {
+        height: 3px;
+        background: var(--sur3);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .rdf {
+        height: 100%;
+        border-radius: 2px;
+        transition: width 0.5s;
+      }
+      .addform {
+        padding: 9px 11px;
+        border-top: 1px solid var(--brd);
+      }
+      .fl {
+        font-size: 8px;
+        color: var(--txt3);
+        font-family: var(--mono);
+        margin-bottom: 2px;
+      }
+      .fi {
+        width: 100%;
+        background: var(--sur2);
+        border: 1px solid var(--brd);
+        border-radius: 4px;
+        padding: 4px 7px;
+        font-size: 10px;
+        color: var(--txt);
+        font-family: var(--mono);
+        outline: none;
+        margin-bottom: 5px;
+      }
+      .fi:focus {
+        border-color: var(--acc);
+      }
+      .f2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+      }
+      .asub {
+        width: 100%;
+        padding: 6px;
+        border-radius: 4px;
+        border: none;
+        background: var(--acc);
+        color: #000;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: var(--ui);
+        margin-top: 2px;
+      }
+      .asub:hover {
+        filter: brightness(1.1);
+      }
+      .genbtn {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 14px;
+        border-radius: 4px;
+        border: none;
+        background: var(--acc);
+        color: #000;
+        cursor: pointer;
+        font-family: var(--ui);
+      }
+      .genbtn:hover {
+        filter: brightness(1.1);
+      }
+      .expbtn {
+        font-size: 10px;
+        padding: 5px 11px;
+        border-radius: 4px;
+        border: 1px solid var(--brd2);
+        background: transparent;
+        color: var(--txt2);
+        cursor: pointer;
+        font-family: var(--ui);
+        margin-right: 7px;
+      }
+      .expbtn:hover {
+        border-color: var(--acc);
+        color: var(--acc);
+      }
+
+      /* ════════════════════
+   PAGE 3 DATA
+════════════════════ */
+      .data-p {
+        padding: 18px;
+        overflow-y: auto;
+        height: calc(100vh - 52px);
+      }
+      .data-p h2 {
+        font-size: 17px;
+        font-weight: 500;
+        color: var(--txt);
+        margin-bottom: 3px;
+      }
+      .data-p .sub {
+        font-size: 12px;
+        color: var(--txt2);
+        margin-bottom: 16px;
+      }
+      .dtable {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11px;
+      }
+      .dtable th {
+        text-align: left;
+        padding: 6px 10px;
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.07em;
+        color: var(--txt3);
+        text-transform: uppercase;
+        border-bottom: 1px solid var(--brd);
+        font-family: var(--mono);
+      }
+      .dtable td {
+        padding: 7px 10px;
+        border-bottom: 1px solid rgba(42, 48, 80, 0.35);
+        color: var(--txt2);
+      }
+      .dtable td:first-child {
+        color: var(--txt);
+        font-weight: 500;
+      }
+      .dtable tr:hover td {
+        background: var(--sur2);
+      }
+      .bdg {
+        font-size: 8px;
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-weight: 600;
+      }
+      .b-c {
+        background: rgba(255, 75, 110, 0.15);
+        color: #ff6b85;
+      }
+      .b-h {
+        background: rgba(255, 184, 48, 0.15);
+        color: #ffb830;
+      }
+      .b-m {
+        background: rgba(0, 229, 255, 0.1);
+        color: var(--acc);
+      }
+      .b-l {
+        background: rgba(168, 255, 62, 0.1);
+        color: var(--grn);
+      }
+      .card2 {
+        background: var(--sur);
+        border: 1px solid var(--brd);
+        border-radius: 10px;
+        padding: 14px;
+        margin-bottom: 14px;
+      }
+      .card2 h3 {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--txt);
+        margin-bottom: 8px;
+      }
+      .card2 p {
+        font-size: 11px;
+        color: var(--txt2);
+        line-height: 1.7;
+        margin-bottom: 10px;
+      }
+      .act-btn {
+        padding: 6px 14px;
+        border-radius: 5px;
+        border: 1px solid var(--brd2);
+        background: transparent;
+        color: var(--txt2);
+        font-size: 11px;
+        cursor: pointer;
+        font-family: var(--ui);
+        margin-right: 6px;
+        transition: 0.15s;
+      }
+      .act-btn:hover {
+        border-color: var(--acc);
+        color: var(--acc);
+      }
+      .act-btn.pri {
+        background: var(--acc);
+        color: #000;
+        border-color: var(--acc);
+      }
+      .act-btn.pri:hover {
+        filter: brightness(1.1);
+      }
+      .drop-area {
+        border: 1px dashed var(--brd2);
+        border-radius: 7px;
+        padding: 20px;
+        text-align: center;
+        cursor: pointer;
+        transition: 0.15s;
+        margin-bottom: 10px;
+      }
+      .drop-area:hover {
+        border-color: var(--acc);
+        background: rgba(0, 229, 255, 0.03);
+      }
+      .drop-area p {
+        font-size: 12px;
+        color: var(--txt2);
+        margin: 0 0 3px;
+      }
+      .drop-area span {
+        font-size: 10px;
+        color: var(--txt3);
+      }
+      .api-box {
+        background: var(--sur2);
+        border: 1px solid var(--brd);
+        border-radius: 7px;
+        padding: 12px;
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--txt2);
+        line-height: 1.9;
+        margin-top: 8px;
+      }
+      .api-box b {
+        color: var(--acc);
+      }
+      .api-box em {
+        color: var(--amb);
+      }
+
+      /* ════════════════════
+   PAGE 4 HOW TO
+════════════════════ */
+      .help-p {
+        padding: 22px;
+        max-width: 880px;
+        margin: 0 auto;
+        overflow-y: auto;
+        height: calc(100vh - 52px);
+      }
+      .help-p h1 {
+        font-size: 22px;
+        font-weight: 500;
+        color: var(--txt);
+        margin-bottom: 5px;
+      }
+      .help-p .sub {
+        font-size: 13px;
+        color: var(--txt2);
+        margin-bottom: 20px;
+      }
+      .help-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .hc {
+        background: var(--sur);
+        border: 1px solid var(--brd);
+        border-radius: 10px;
+        padding: 14px;
+      }
+      .hc h3 {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--acc);
+        margin-bottom: 10px;
+        font-family: var(--mono);
+      }
+      .hsteps {
+        list-style: none;
+      }
+      .hsteps li {
+        display: flex;
+        gap: 9px;
+        margin-bottom: 7px;
+        align-items: flex-start;
+      }
+      .sn {
+        min-width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--sur3);
+        border: 1px solid var(--brd2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 9px;
+        font-weight: 700;
+        color: var(--acc);
+        flex-shrink: 0;
+        margin-top: 1px;
+        font-family: var(--mono);
+      }
+      .hsteps li p {
+        font-size: 11px;
+        color: var(--txt2);
+        line-height: 1.6;
+      }
+      .hsteps li strong {
+        color: var(--txt);
+      }
+      .full {
+        grid-column: 1/-1;
+      }
+      .risk-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .risk-tile {
+        border-radius: 7px;
+        padding: 10px;
+      }
+      .rt-lbl {
+        font-size: 10px;
+        font-weight: 600;
+        font-family: var(--mono);
+        margin-bottom: 4px;
+      }
+      .rt-desc {
+        font-size: 10px;
+        color: var(--txt2);
+        line-height: 1.5;
+      }
+      .toast {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        background: var(--sur);
+        border: 1px solid var(--brd2);
+        border-radius: 8px;
+        padding: 10px 16px;
+        font-size: 12px;
+        color: var(--txt);
+        z-index: 1000;
+        display: none;
+        font-family: var(--ui);
+        animation: slideIn 0.2s ease;
+      }
+      @keyframes slideIn {
+        from {
+          transform: translateX(30px);
+          opacity: 0;
+        }
+        to {
+          transform: none;
+          opacity: 1;
+        }
+      }
+      .spin {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border: 2px solid var(--brd2);
+        border-top-color: var(--acc);
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+        margin-right: 5px;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      #leafletMap {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 0;
+      }
+      #hc {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 10;
+        pointer-events: none;
+      }
+      .flutwin-tooltip {
+        background: #141720 !important;
+        border: 1px solid #3a4570 !important;
+        color: #e8eaf2 !important;
+        font-family: "DM Sans", sans-serif !important;
+        font-size: 11px !important;
+        border-radius: 6px !important;
+        padding: 6px 10px !important;
+        box-shadow: none !important;
+      }
+      .flutwin-tooltip::before {
+        display: none !important;
+      }
+      .leaflet-control-attribution {
+        background: rgba(13, 15, 20, 0.8) !important;
+        color: #4a5070 !important;
+        font-size: 9px !important;
+      }
+      .leaflet-control-attribution a {
+        color: #00e5ff !important;
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="nav">
+      <div class="brand">FLUTWIN</div>
+      <div class="nav-tabs">
+        <button class="nav-tab on" onclick="showPage('dash', this)">
+          Digital Twin
+        </button>
+        <button class="nav-tab" onclick="showPage('hm', this)">
+          Heatmap Generator
+        </button>
+        <button class="nav-tab" onclick="showPage('data', this)">
+          Data Management
+        </button>
+        <button class="nav-tab" onclick="showPage('help', this)">
+          How to Use
+        </button>
+      </div>
+      <div class="nav-right">
+        <div class="api-status api-err" id="apiStatus">
+          <div class="api-dot"></div>
+          <span id="apiLabel">API: connecting…</span>
+        </div>
+        <div class="clk" id="clk">—</div>
+      </div>
+    </nav>
+
+    <div id="toast" class="toast"></div>
+
+    <!-- ════════ PAGE 1 — DASHBOARD ════════ -->
+    <div class="page on" id="p-dash">
+      <div class="dash">
+        <div class="metrics">
+          <div class="mc">
+            <div class="mc-lbl">Active cases</div>
+            <div class="mc-val" id="mC">—</div>
+            <div class="mc-sub cup" id="mCd">loading…</div>
+          </div>
+          <div class="mc">
+            <div class="mc-lbl">Reproduction number (Rt)</div>
+            <div class="mc-val" id="mRt">—</div>
+            <div class="mc-sub" id="mRtL">—</div>
+          </div>
+          <div class="mc">
+            <div class="mc-lbl">High-risk zones</div>
+            <div class="mc-val" id="mHR">—</div>
+            <div class="mc-sub cdn">of total zones</div>
+          </div>
+          <div class="mc">
+            <div class="mc-lbl">Attack rate</div>
+            <div class="mc-val" id="mAR">—</div>
+            <div class="mc-sub cok">per 1,000 population</div>
+          </div>
+        </div>
+
+        <div class="dash-main">
+          <div class="map-card">
+            <div class="map-hdr">
+              <span class="map-title"
+                >Geospatial risk heatmap — Coimbatore semi-urban region</span
+              >
+              <div class="vbtns">
+                <button class="vb on" onclick="setDV('heat', this)">
+                  Heatmap
+                </button>
+                <button class="vb" onclick="setDV('density', this)">
+                  Density
+                </button>
+                <button class="vb" onclick="setDV('spread', this)">
+                  Spread
+                </button>
+              </div>
+            </div>
+            <canvas id="dmap"></canvas>
+            <div class="map-foot">
+              <span class="mfl">Low</span>
+              <div class="grad"></div>
+              <span class="mfl">Critical</span>
+              <span class="mfl" style="margin-left: auto"
+                >Click zone to select · Risk 0–100</span
+              >
+            </div>
+          </div>
+
+          <div class="rpanel">
+            <div class="pcard">
+              <div class="phdr">SEIR Model <b>SIR/SEIR hybrid</b></div>
+              <div class="seir-g">
+                <div class="sc">
+                  <div class="sk">S — Susceptible</div>
+                  <div class="sv" id="sS">—</div>
+                </div>
+                <div class="sc">
+                  <div class="sk">E — Exposed</div>
+                  <div class="sv" id="sE">—</div>
+                </div>
+                <div class="sc">
+                  <div class="sk">I — Infectious</div>
+                  <div class="sv" id="sI">—</div>
+                </div>
+                <div class="sc">
+                  <div class="sk">R — Recovered</div>
+                  <div class="sv" id="sR">—</div>
+                </div>
+              </div>
+              <div class="sfull">
+                <span style="font-size: 10px; color: var(--txt3)"
+                  >β transmission rate</span
+                ><span class="sv" style="font-size: 13px" id="sBeta">—</span>
+              </div>
+              <div class="sfull">
+                <span style="font-size: 10px; color: var(--txt3)"
+                  >Serial interval</span
+                ><span
+                  style="
+                    font-size: 13px;
+                    font-family: var(--mono);
+                    font-weight: 600;
+                    color: var(--txt);
+                  "
+                  >4.1 days</span
+                >
+              </div>
+            </div>
+
+            <div
+              class="pcard"
+              style="
+                flex: 1;
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+              "
+            >
+              <div class="phdr">Zone risk index <b id="zC">—</b></div>
+              <div style="overflow-y: auto; flex: 1" id="zList"></div>
+            </div>
+
+            <div class="pcard">
+              <div class="phdr">Active alerts <b id="alC">—</b></div>
+              <div id="alList"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dash-bot">
+          <div class="trend-wrap">
+            <div class="tlbl">7-day case trend + 3-day forecast</div>
+            <div class="ch-wrap">
+              <canvas
+                id="tChart"
+                role="img"
+                aria-label="7-day case trend with 3-day forecast"
+              ></canvas>
+            </div>
+          </div>
+          <div class="fc-card">
+            <div class="fc-lbl">3-day peak forecast</div>
+            <div class="fc-val" id="fcV">—</div>
+            <div class="fc-sub">Projected active cases</div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                margin-top: 5px;
+              "
+            >
+              <div
+                style="
+                  width: 5px;
+                  height: 5px;
+                  border-radius: 1px;
+                  background: var(--red);
+                "
+              ></div>
+              <span style="font-size: 9px; color: var(--txt3)"
+                >Confidence: 78% | SIR+growth</span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ PAGE 2 — HEATMAP ════════ -->
+    <div class="page" id="p-hm">
+      <div class="hm-app">
+        <div class="hmbar">
+          <div class="mseg">
+            <button class="mb on" onclick="setHM('view', this)">View</button>
+            <button class="mb" onclick="setHM('add', this)">Add Point</button>
+            <button class="mb" onclick="setHM('erase', this)">Erase</button>
+          </div>
+          <div class="tbsep"></div>
+          <div class="tbkv">
+            <span class="tbk">RADIUS</span
+            ><span class="tbv" id="tbR">80px</span>
+          </div>
+          <div class="tbkv">
+            <span class="tbk">OPACITY</span
+            ><span class="tbv" id="tbO">0.82</span>
+          </div>
+          <div class="tbkv">
+            <span class="tbk">CMAP</span
+            ><span class="tbv" id="tbC">THERMAL</span>
+          </div>
+          <div style="margin-left: auto; display: flex; align-items: center">
+            <button class="expbtn" onclick="exportPNG()">Export PNG</button>
+            <button class="genbtn" onclick="doRender()">
+              Generate Heatmap
+            </button>
+          </div>
+        </div>
+        <div class="hm-body">
+          <div class="hm-left">
+            <div class="shdr">Data points <b id="ptC">0</b></div>
+            <div class="ptscroll" id="ptList"></div>
+            <div class="slbox">
+              <div class="shdr" style="border: none; padding: 0 0 7px">
+                Render settings
+              </div>
+              <div class="slr">
+                <span class="sll">Radius</span
+                ><input
+                  type="range"
+                  min="20"
+                  max="180"
+                  value="80"
+                  id="slR"
+                  oninput="onSl()"
+                /><span class="slv" id="vR">80</span>
+              </div>
+              <div class="slr">
+                <span class="sll">Blur</span
+                ><input
+                  type="range"
+                  min="0"
+                  max="60"
+                  value="25"
+                  id="slB"
+                  oninput="onSl()"
+                /><span class="slv" id="vB">25</span>
+              </div>
+              <div class="slr">
+                <span class="sll">Opacity</span
+                ><input
+                  type="range"
+                  min="20"
+                  max="100"
+                  value="82"
+                  id="slO"
+                  oninput="onSl()"
+                /><span class="slv" id="vO">82</span>
+              </div>
+              <div class="slr">
+                <span class="sll">Intensity</span
+                ><input
+                  type="range"
+                  min="10"
+                  max="100"
+                  value="65"
+                  id="slI"
+                  oninput="onSl()"
+                /><span class="slv" id="vI">65</span>
+              </div>
+            </div>
+            <div class="lybox">
+              <div class="shdr" style="border: none; padding: 0 0 5px">
+                Layers
+              </div>
+              <div class="lyrow">
+                <span class="lyn">Heatmap overlay</span
+                ><button
+                  class="tog on"
+                  id="lHeat"
+                  onclick="togLy('heat', this)"
+                ></button>
+              </div>
+              <div class="lyrow">
+                <span class="lyn">Zone markers</span
+                ><button
+                  class="tog on"
+                  id="lMark"
+                  onclick="togLy('markers', this)"
+                ></button>
+              </div>
+              <div class="lyrow">
+                <span class="lyn">Road grid</span
+                ><button
+                  class="tog on"
+                  id="lRoad"
+                  onclick="togLy('roads', this)"
+                ></button>
+              </div>
+              <div class="lyrow">
+                <span class="lyn">Contour lines</span
+                ><button
+                  class="tog off"
+                  id="lCont"
+                  onclick="togLy('contour', this)"
+                ></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hm-map" id="hmMap">
+            <div id="leafletMap"></div>
+            <canvas id="hc"></canvas>
+            <div class="cbar">
+              <div class="cbi">LAT <b id="cLat">—</b></div>
+              <div class="cbi">LNG <b id="cLng">—</b></div>
+              <div class="cbi">RISK <b id="cRisk">—</b></div>
+              <div class="cbi" style="margin-left: auto">
+                MODE <b id="cMode">VIEW</b>
+              </div>
+              <div class="cbi">SERVER <b id="cSrv">offline</b></div>
+            </div>
+          </div>
+
+          <div class="hm-right">
+            <div class="shdr">Colormap</div>
+            <div class="cmgrid" id="cmGrid"></div>
+            <div class="statbox">
+              <div class="shdr" style="border: none; padding: 0 0 7px">
+                Statistics
+              </div>
+              <div class="str">
+                <span class="stk">Total cases</span
+                ><span class="stv" id="stC">—</span>
+              </div>
+              <div class="str">
+                <span class="stk">Peak zone</span
+                ><span class="stv" id="stP">—</span>
+              </div>
+              <div class="str">
+                <span class="stk">Mean density</span
+                ><span class="stv" id="stM">—</span>
+              </div>
+              <div class="str">
+                <span class="stk">Hotspots (≥75)</span
+                ><span class="stv" id="stH">—</span>
+              </div>
+            </div>
+            <div class="rdist">
+              <div class="shdr" style="border: none; padding: 0 0 7px">
+                Risk distribution
+              </div>
+              <div class="rdrow">
+                <div class="rdlbl">
+                  <span>Critical ≥75</span><span id="rp4">0%</span>
+                </div>
+                <div class="rdbg">
+                  <div
+                    class="rdf"
+                    id="rb4"
+                    style="width: 0; background: #ff4b6e"
+                  ></div>
+                </div>
+              </div>
+              <div class="rdrow">
+                <div class="rdlbl">
+                  <span>High 55–74</span><span id="rp3">0%</span>
+                </div>
+                <div class="rdbg">
+                  <div
+                    class="rdf"
+                    id="rb3"
+                    style="width: 0; background: #ffb830"
+                  ></div>
+                </div>
+              </div>
+              <div class="rdrow">
+                <div class="rdlbl">
+                  <span>Moderate 35–54</span><span id="rp2">0%</span>
+                </div>
+                <div class="rdbg">
+                  <div
+                    class="rdf"
+                    id="rb2"
+                    style="width: 0; background: #00e5ff"
+                  ></div>
+                </div>
+              </div>
+              <div class="rdrow">
+                <div class="rdlbl">
+                  <span>Low &lt;35</span><span id="rp1">0%</span>
+                </div>
+                <div class="rdbg">
+                  <div
+                    class="rdf"
+                    id="rb1"
+                    style="width: 0; background: #a8ff3e"
+                  ></div>
+                </div>
+              </div>
+            </div>
+            <div class="addform" id="addForm" style="display: none">
+              <div
+                class="shdr"
+                style="border: none; padding: 0 0 7px; color: var(--acc)"
+              >
+                New data point
+              </div>
+              <div class="fl">LOCATION NAME</div>
+              <input class="fi" id="fN" placeholder="Ward / zone name" />
+              <div class="f2">
+                <div>
+                  <div class="fl">LATITUDE</div>
+                  <input class="fi" id="fLa" placeholder="11.0500" />
+                </div>
+                <div>
+                  <div class="fl">LONGITUDE</div>
+                  <input class="fi" id="fLo" placeholder="77.0000" />
+                </div>
+              </div>
+              <div class="f2">
+                <div>
+                  <div class="fl">CASES</div>
+                  <input class="fi" id="fCa" placeholder="50" type="number" />
+                </div>
+                <div>
+                  <div class="fl">POPULATION</div>
+                  <input
+                    class="fi"
+                    id="fPo"
+                    placeholder="40000"
+                    type="number"
+                  />
+                </div>
+              </div>
+              <button class="asub" onclick="submitPt()">
+                Add Point to Map
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ PAGE 3 — DATA MANAGEMENT ════════ -->
+    <div class="page" id="p-data">
+      <div class="data-p">
+        <h2>Data Management</h2>
+        <p class="sub">
+          Import hospital CSV, manage zone records, and connect live data from
+          the Flask backend
+        </p>
+
+        <div class="card2">
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              margin-bottom: 10px;
+            "
+          >
+            <h3>Zone clinical records</h3>
+            <div>
+              <button class="act-btn" onclick="exportCSV()">Export CSV</button>
+              <button
+                class="act-btn pri"
+                onclick="document.getElementById('csvIn').click()"
+              >
+                Import CSV
+              </button>
+              <input
+                type="file"
+                id="csvIn"
+                accept=".csv"
+                style="display: none"
+                onchange="importCSV(event)"
+              />
+            </div>
+          </div>
+          <table class="dtable">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Zone</th>
+                <th>Lat</th>
+                <th>Lng</th>
+                <th>Cases</th>
+                <th>Population</th>
+                <th>Risk</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="dtBody"></tbody>
+          </table>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px">
+          <div class="card2">
+            <h3>Upload CSV to backend server</h3>
+            <p>
+              Upload a CSV file directly to the Flask API. Updates all zones in
+              real time.
+            </p>
+            <div
+              class="drop-area"
+              onclick="document.getElementById('srvCsv').click()"
+            >
+              <p>Click to upload CSV → Flask server</p>
+              <span>Columns: name, lat, lng, cases, population</span>
+            </div>
+            <input
+              type="file"
+              id="srvCsv"
+              accept=".csv"
+              style="display: none"
+              onchange="uploadToServer(event)"
+            />
+            <button class="act-btn" onclick="refreshFromServer()">
+              <span class="spin"></span>Refresh from server
+            </button>
+          </div>
+
+          <div class="card2">
+            <h3>Backend API endpoints</h3>
+            <p>Your Flask server exposes these endpoints (port 5000):</p>
+            <div class="api-box">
+              <b>GET</b> <em>/api/data</em> — All zones + risk scores<br />
+              <b>GET</b> <em>/api/seir</em> — SEIR model output<br />
+              <b>GET</b> <em>/api/forecast</em> — 3-day forecast<br />
+              <b>GET</b> <em>/api/history</em> — 8-day trend data<br />
+              <b>GET</b> <em>/api/alerts</em> — Active risk alerts<br />
+              <b>POST</b> <em>/api/add</em> — Add zone (JSON)<br />
+              <b>POST</b> <em>/api/upload</em> — Upload CSV file<br />
+              <b>POST</b> <em>/api/tick</em> — Advance simulation<br />
+              <b>DEL</b> <em>/api/delete/&lt;id&gt;</em> — Remove zone
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ PAGE 4 — HOW TO USE ════════ -->
+    <div class="page" id="p-help">
+      <div class="help-p">
+        <h1>How to run FluTwin (full-stack)</h1>
+        <p class="sub">
+          Step-by-step setup guide — Flask backend + HTML frontend
+        </p>
+        <div class="help-grid">
+          <div class="hc">
+            <h3>01 — Start the backend</h3>
+            <ul class="hsteps">
+              <li>
+                <div class="sn">1</div>
+                <p>Open a terminal in the <strong>flutwin/</strong> folder</p>
+              </li>
+              <li>
+                <div class="sn">2</div>
+                <p>Run: <strong>pip install -r requirements.txt</strong></p>
+              </li>
+              <li>
+                <div class="sn">3</div>
+                <p>Run: <strong>python app.py</strong></p>
+              </li>
+              <li>
+                <div class="sn">4</div>
+                <p>
+                  You should see:
+                  <strong>FluTwin API running on http://127.0.0.1:5000</strong>
+                </p>
+              </li>
+              <li>
+                <div class="sn">5</div>
+                <p>
+                  The green <strong>API: online</strong> indicator in the top
+                  nav confirms connection
+                </p>
+              </li>
+            </ul>
+          </div>
+
+          <div class="hc">
+            <h3>02 — Open the frontend</h3>
+            <ul class="hsteps">
+              <li>
+                <div class="sn">1</div>
+                <p>
+                  With the Flask server running, open
+                  <strong>index.html</strong> in Chrome/Edge/Firefox
+                </p>
+              </li>
+              <li>
+                <div class="sn">2</div>
+                <p>
+                  The dashboard auto-connects to
+                  <strong>http://127.0.0.1:5000</strong>
+                </p>
+              </li>
+              <li>
+                <div class="sn">3</div>
+                <p>
+                  Data refreshes every <strong>3 seconds</strong> from the real
+                  backend
+                </p>
+              </li>
+              <li>
+                <div class="sn">4</div>
+                <p>
+                  If the server is offline, the app uses
+                  <strong>local simulation mode</strong> automatically
+                </p>
+              </li>
+            </ul>
+          </div>
+
+          <div class="hc">
+            <h3>03 — Load your hospital data</h3>
+            <ul class="hsteps">
+              <li>
+                <div class="sn">1</div>
+                <p>Go to <strong>Data Management</strong> tab</p>
+              </li>
+              <li>
+                <div class="sn">2</div>
+                <p>
+                  Click <strong>Upload CSV → Flask server</strong> to send your
+                  CSV to the backend
+                </p>
+              </li>
+              <li>
+                <div class="sn">3</div>
+                <p>
+                  CSV columns:
+                  <strong>name, lat, lng, cases, population</strong>
+                </p>
+              </li>
+              <li>
+                <div class="sn">4</div>
+                <p>
+                  Click <strong>Refresh from server</strong> to pull updated
+                  data into the frontend
+                </p>
+              </li>
+              <li>
+                <div class="sn">5</div>
+                <p>Both the Dashboard and Heatmap update automatically</p>
+              </li>
+            </ul>
+          </div>
+
+          <div class="hc">
+            <h3>04 — Use the heatmap generator</h3>
+            <ul class="hsteps">
+              <li>
+                <div class="sn">1</div>
+                <p>
+                  Switch to <strong>Add Point</strong> mode → click on map →
+                  auto-fills coordinates
+                </p>
+              </li>
+              <li>
+                <div class="sn">2</div>
+                <p>
+                  Fill zone name, cases, population →
+                  <strong>Add Point</strong> sends to backend
+                </p>
+              </li>
+              <li>
+                <div class="sn">3</div>
+                <p>
+                  Adjust
+                  <strong>Radius, Blur, Opacity, Intensity</strong> sliders for
+                  visualisation
+                </p>
+              </li>
+              <li>
+                <div class="sn">4</div>
+                <p>Select a <strong>colormap</strong> from the right panel</p>
+              </li>
+              <li>
+                <div class="sn">5</div>
+                <p>
+                  Click <strong>Export PNG</strong> to save the heatmap image
+                </p>
+              </li>
+            </ul>
+          </div>
+
+          <div class="hc full">
+            <h3>05 — Risk level reference</h3>
+            <div class="risk-row">
+              <div
+                class="risk-tile"
+                style="
+                  background: rgba(255, 75, 110, 0.08);
+                  border: 1px solid rgba(255, 75, 110, 0.25);
+                "
+              >
+                <div class="rt-lbl" style="color: #ff6b85">CRITICAL ≥ 75</div>
+                <div class="rt-desc">
+                  Outbreak threshold exceeded. Immediate containment and
+                  resource deployment required.
+                </div>
+              </div>
+              <div
+                class="risk-tile"
+                style="
+                  background: rgba(255, 184, 48, 0.08);
+                  border: 1px solid rgba(255, 184, 48, 0.25);
+                "
+              >
+                <div class="rt-lbl" style="color: #ffb830">HIGH 55–74</div>
+                <div class="rt-desc">
+                  Elevated risk. Enhanced surveillance and pre-positioning of
+                  medical supplies.
+                </div>
+              </div>
+              <div
+                class="risk-tile"
+                style="
+                  background: rgba(0, 229, 255, 0.06);
+                  border: 1px solid rgba(0, 229, 255, 0.2);
+                "
+              >
+                <div class="rt-lbl" style="color: var(--acc)">
+                  MODERATE 35–54
+                </div>
+                <div class="rt-desc">
+                  Above baseline. Monitor trends closely. Prepare alert
+                  protocols.
+                </div>
+              </div>
+              <div
+                class="risk-tile"
+                style="
+                  background: rgba(168, 255, 62, 0.06);
+                  border: 1px solid rgba(168, 255, 62, 0.2);
+                "
+              >
+                <div class="rt-lbl" style="color: var(--grn)">LOW &lt; 35</div>
+                <div class="rt-desc">
+                  Within seasonal baseline. Standard surveillance. Routine data
+                  collection.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════ SCRIPT ═══════════════════════ -->
+    <script>
+      const API = "http://127.0.0.1:5000";
+      let apiOnline = false;
+      let zones = [];
+      let nextId = 100;
+      let selZone = 0;
+      let dashView = "heat";
+      let tChart = null;
+      let dashTick = 0;
+      let hmMode = "view";
+      let hmSelPt = null;
+      let hmLayers = { heat: true, markers: true, roads: true, contour: false };
+      let hmCmap = "THERMAL";
+      const BOUNDS = {
+        minLat: 10.93,
+        maxLat: 11.13,
+        minLng: 76.83,
+        maxLng: 77.18,
+      };
+
+      // ── INITIAL FALLBACK DATA ──
+      const FALLBACK = [
+        {
+          id: 1,
+          name: "Saravanampatti",
+          lat: 11.087,
+          lng: 76.996,
+          cases: 142,
+          population: 58000,
+          risk: 87,
+          risk_label: "Critical",
+        },
+        {
+          id: 2,
+          name: "Ganapathy",
+          lat: 11.046,
+          lng: 76.981,
+          cases: 98,
+          population: 72000,
+          risk: 71,
+          risk_label: "High",
+        },
+        {
+          id: 3,
+          name: "Peelamedu",
+          lat: 11.017,
+          lng: 77.013,
+          cases: 76,
+          population: 65000,
+          risk: 63,
+          risk_label: "High",
+        },
+        {
+          id: 4,
+          name: "Singanallur",
+          lat: 10.998,
+          lng: 77.031,
+          cases: 54,
+          population: 51000,
+          risk: 48,
+          risk_label: "Moderate",
+        },
+        {
+          id: 5,
+          name: "Vadavalli",
+          lat: 11.038,
+          lng: 76.937,
+          cases: 37,
+          population: 43000,
+          risk: 32,
+          risk_label: "Low",
+        },
+        {
+          id: 6,
+          name: "Kuniyamuthur",
+          lat: 10.965,
+          lng: 76.972,
+          cases: 29,
+          population: 38000,
+          risk: 24,
+          risk_label: "Low",
+        },
+        {
+          id: 7,
+          name: "Sulur",
+          lat: 11.025,
+          lng: 77.123,
+          cases: 22,
+          population: 35000,
+          risk: 19,
+          risk_label: "Low",
+        },
+        {
+          id: 8,
+          name: "Thondamuthur",
+          lat: 11.032,
+          lng: 76.873,
+          cases: 18,
+          population: 29000,
+          risk: 16,
+          risk_label: "Low",
+        },
+      ];
+      zones = JSON.parse(JSON.stringify(FALLBACK));
+
+      // ── UTILS ──
+      function ll2xy(lat, lng, W, H, p = 50) {
+        return [
+          p +
+            ((lng - BOUNDS.minLng) / (BOUNDS.maxLng - BOUNDS.minLng)) *
+              (W - 2 * p),
+          p +
+            ((BOUNDS.maxLat - lat) / (BOUNDS.maxLat - BOUNDS.minLat)) *
+              (H - 2 * p),
+        ];
+      }
+      function xy2ll(x, y, W, H, p = 50) {
+        return [
+          BOUNDS.maxLat -
+            ((y - p) / (H - 2 * p)) * (BOUNDS.maxLat - BOUNDS.minLat),
+          BOUNDS.minLng +
+            ((x - p) / (W - 2 * p)) * (BOUNDS.maxLng - BOUNDS.minLng),
+        ];
+      }
+      function rCol(r) {
+        return r >= 75
+          ? "#ff4b6e"
+          : r >= 55
+            ? "#ffb830"
+            : r >= 35
+              ? "#00e5ff"
+              : "#a8ff3e";
+      }
+      function rBadge(r) {
+        return r >= 75 ? "rb-c" : r >= 55 ? "rb-h" : r >= 35 ? "rb-m" : "rb-l";
+      }
+      function rLbl(r) {
+        return r >= 75
+          ? "Critical"
+          : r >= 55
+            ? "High"
+            : r >= 35
+              ? "Moderate"
+              : "Low";
+      }
+      function ha(hex, a) {
+        const r = parseInt(hex.slice(1, 3), 16),
+          g = parseInt(hex.slice(3, 5), 16),
+          b = parseInt(hex.slice(5, 7), 16);
+        return `rgba(${r},${g},${b},${a})`;
+      }
+      function toast(msg, dur = 2500) {
+        const t = document.getElementById("toast");
+        t.textContent = msg;
+        t.style.display = "block";
+        setTimeout(() => (t.style.display = "none"), dur);
+      }
+
+      // ── NAV ──
+      function showPage(id, btn) {
+        document
+          .querySelectorAll(".page")
+          .forEach((p) => p.classList.remove("on"));
+        document
+          .querySelectorAll(".nav-tab")
+          .forEach((t) => t.classList.remove("on"));
+        document.getElementById("p-" + id).classList.add("on");
+        btn.classList.add("on");
+        if (id === "hm") setTimeout(() => hmFull(), 120);
+        if (id === "data") renderDT();
+      }
+      setInterval(() => {
+        document.getElementById("clk").textContent = new Date().toLocaleString(
+          "en-IN",
+          {
+            day: "2-digit",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          },
+        );
+      }, 1000);
+
+      // ── API ──
+      async function apiGet(path) {
+        const r = await fetch(API + path, {
+          signal: AbortSignal.timeout(3000),
+        });
+        if (!r.ok) throw new Error(r.status);
+        return r.json();
+      }
+      async function apiPost(path, body) {
+        const r = await fetch(API + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(4000),
+        });
+        if (!r.ok) throw new Error(r.status);
+        return r.json();
+      }
+      async function checkAPI() {
+        try {
+          await fetch(API + "/", { signal: AbortSignal.timeout(2000) });
+          apiOnline = true;
+          const s = document.getElementById("apiStatus");
+          s.className = "api-status api-ok";
+          document.getElementById("apiLabel").textContent = "API: online";
+          document.getElementById("cSrv").textContent = "online";
+        } catch {
+          apiOnline = false;
+          const s = document.getElementById("apiStatus");
+          s.className = "api-status api-err";
+          document.getElementById("apiLabel").textContent =
+            "API: offline (local mode)";
+          document.getElementById("cSrv").textContent = "offline";
+        }
+      }
+
+      // ── FETCH DATA ──
+      async function fetchZones() {
+        if (!apiOnline) return;
+        try {
+          zones = await apiGet("/api/data");
+        } catch {}
+      }
+      async function fetchSEIR() {
+        if (!apiOnline) return calcLocalSEIR();
+        try {
+          const d = await apiGet("/api/seir");
+          document.getElementById("sS").textContent = d.S.toLocaleString();
+          document.getElementById("sE").textContent = d.E.toLocaleString();
+          document.getElementById("sI").textContent = d.I.toLocaleString();
+          document.getElementById("sR").textContent = d.R.toLocaleString();
+          document.getElementById("sBeta").textContent = d.beta;
+          document.getElementById("mRt").textContent = d.Rt;
+          document.getElementById("mRtL").innerHTML =
+            `<span class="${d.Rt > 1 ? "cup" : "cgn"}">${d.status}</span>`;
+          return d.I;
+        } catch {
+          return calcLocalSEIR();
+        }
+      }
+      function calcLocalSEIR() {
+        const I = zones.reduce((s, z) => s + z.cases, 0);
+        const pop = zones.reduce((s, z) => s + (z.population || 40000), 0);
+        const R = Math.round(I * 0.62),
+          E = Math.round(I * 0.28),
+          S = Math.max(0, pop - I - R - E);
+        const beta = (0.3 + 0.05).toFixed(3),
+          Rt = (1.1).toFixed(2);
+        document.getElementById("sS").textContent = S.toLocaleString();
+        document.getElementById("sE").textContent = E.toLocaleString();
+        document.getElementById("sI").textContent = I.toLocaleString();
+        document.getElementById("sR").textContent = R.toLocaleString();
+        document.getElementById("sBeta").textContent = beta;
+        document.getElementById("mRt").textContent = Rt;
+        document.getElementById("mRtL").innerHTML =
+          `<span class="cup">Epidemic growing</span>`;
+        return I;
+      }
+      async function fetchForecast() {
+        if (!apiOnline) {
+          const total = zones.reduce((s, z) => s + z.cases, 0);
+          document.getElementById("fcV").textContent = Math.round(total * 1.33);
+          return;
+        }
+        try {
+          const d = await apiGet("/api/forecast");
+          document.getElementById("fcV").textContent =
+            d.forecast[d.forecast.length - 1].cases;
+        } catch {}
+      }
+      async function fetchHistory() {
+        if (!apiOnline) return;
+        try {
+          const d = await apiGet("/api/history");
+          if (!tChart || !d) return;
+          const total = zones.reduce((s, z) => s + z.cases, 0);
+          const fc = Math.round(total * 1.11);
+          tChart.data.datasets[0].data = d.map((x) => x.cases);
+          tChart.data.labels = d.map((x) => x.date);
+          tChart.data.datasets[1].data = [
+            ...Array(d.length - 1).fill(null),
+            d[d.length - 1].cases,
+            fc,
+            Math.round(fc * 1.11),
+            Math.round(fc * 1.23),
+          ];
+          tChart.update("none");
+        } catch {}
+      }
+      async function fetchAlerts() {
+        if (!apiOnline) {
+          renderLocalAlerts();
+          return;
+        }
+        try {
+          const alerts = await apiGet("/api/alerts");
+          let html = "";
+          alerts.forEach((a) => {
+            const cls = a.level === "Critical" ? "ai-c" : "ai-h";
+            const icon = a.level === "Critical" ? "!" : "↑";
+            html += `<div class="al"><div class="ai ${cls}">${icon}</div><div><div class="am">${a.zone} — ${a.message}</div><div class="at">Just now</div></div></div>`;
+          });
+          html += `<div class="al"><div class="ai ai-i">i</div><div><div class="am">All ${zones.length} zones under surveillance</div><div class="at">Continuous</div></div></div>`;
+          document.getElementById("alList").innerHTML = html;
+          document.getElementById("alC").textContent =
+            alerts.length + " active";
+        } catch {
+          renderLocalAlerts();
+        }
+      }
+      function renderLocalAlerts() {
+        const crit = zones.filter((z) => (z.risk || 0) >= 75),
+          high = zones.filter((z) => (z.risk || 0) >= 55 && (z.risk || 0) < 75);
+        let html = "";
+        crit.slice(0, 2).forEach((z) => {
+          html += `<div class="al"><div class="ai ai-c">!</div><div><div class="am">${z.name} — outbreak threshold exceeded. ${z.cases} cases</div><div class="at">Local mode</div></div></div>`;
+        });
+        high.slice(0, 2).forEach((z) => {
+          html += `<div class="al"><div class="ai ai-h">↑</div><div><div class="am">${z.name} — elevated case density</div><div class="at">Local mode</div></div></div>`;
+        });
+        html += `<div class="al"><div class="ai ai-i">i</div><div><div class="am">Running in local simulation mode</div><div class="at">Server offline</div></div></div>`;
+        document.getElementById("alList").innerHTML = html;
+        document.getElementById("alC").textContent =
+          crit.length + high.length + " active";
+      }
+
+      // ── TICK (simulate if offline) ──
+      function localTick() {
+        zones.forEach((z) => {
+          z.cases = Math.max(
+            1,
+            z.cases + Math.round((Math.random() - 0.32) * 4),
+          );
+          z.risk = Math.min(
+            98,
+            Math.max(1, Math.round(z.risk + (Math.random() - 0.4) * 2)),
+          );
+          z.risk_label = rLbl(z.risk);
+        });
+      }
+
+      async function refreshAll() {
+        dashTick++;
+        await fetchZones();
+        if (!apiOnline) localTick();
+        const I = await fetchSEIR();
+        await fetchForecast();
+        if (dashTick % 4 === 0) await fetchHistory();
+        await fetchAlerts();
+        const total = zones.reduce((s, z) => s + z.cases, 0);
+        const pop = zones.reduce((s, z) => s + (z.population || 40000), 0);
+        const hr = zones.filter((z) => (z.risk || 0) >= 55).length;
+        document.getElementById("mC").textContent = total.toLocaleString();
+        document.getElementById("mCd").textContent =
+          `+${Math.round(total * 0.03)} in last hour`;
+        document.getElementById("mHR").textContent = hr;
+        document.getElementById("mAR").textContent = (
+          (total / pop) *
+          1000
+        ).toFixed(1);
+        renderZoneList();
+        drawDashMap();
+        if (document.getElementById("p-hm").classList.contains("on")) {
+          hmRenderList();
+          hmUpdateStats();
+          drawOverlay();
+        }
+      }
+
+      // ── DASHBOARD MAP ──
+      function drawDashMap() {
+        const cv = document.getElementById("dmap");
+        const W = cv.offsetWidth || 600,
+          H = cv.offsetHeight || 320;
+        cv.width = W;
+        cv.height = H;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#080a10";
+        ctx.fillRect(0, 0, W, H);
+        for (let x = 0; x < W; x += 32) {
+          ctx.beginPath();
+          ctx.strokeStyle = "rgba(42,48,80,.3)";
+          ctx.lineWidth = 0.5;
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, H);
+          ctx.stroke();
+        }
+        for (let y = 0; y < H; y += 32) {
+          ctx.beginPath();
+          ctx.strokeStyle = "rgba(42,48,80,.3)";
+          ctx.lineWidth = 0.5;
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        }
+        const roads = [
+          [
+            { lat: 11.09, lng: 76.87 },
+            { lat: 11.05, lng: 76.937 },
+            { lat: 10.965, lng: 76.98 },
+          ],
+          [
+            { lat: 11.09, lng: 77.0 },
+            { lat: 11.046, lng: 76.981 },
+            { lat: 10.998, lng: 77.031 },
+          ],
+          [
+            { lat: 11.04, lng: 76.83 },
+            { lat: 11.032, lng: 77.05 },
+            { lat: 11.025, lng: 77.18 },
+          ],
+        ];
+        roads.forEach((r) => {
+          ctx.beginPath();
+          ctx.strokeStyle = "rgba(60,70,120,.5)";
+          ctx.lineWidth = 1.5;
+          ctx.lineJoin = "round";
+          r.forEach((p, i) => {
+            const [x, y] = ll2xy(p.lat, p.lng, W, H);
+            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        });
+        if (dashView === "heat" || dashView === "spread") {
+          zones.forEach((z) => {
+            const [cx, cy] = ll2xy(z.lat, z.lng, W, H);
+            const r = 45 + (z.risk / 100) * 65;
+            const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+            g.addColorStop(0, ha(rCol(z.risk), 0.55));
+            g.addColorStop(0.5, ha(rCol(z.risk), 0.18));
+            g.addColorStop(1, ha(rCol(z.risk), 0));
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fillStyle = g;
+            ctx.fill();
+          });
+        }
+        if (dashView === "density") {
+          zones.forEach((z) => {
+            const [cx, cy] = ll2xy(z.lat, z.lng, W, H);
+            const r = 14 + (z.cases / 200) * 44;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fillStyle = ha(rCol(z.risk), 0.2);
+            ctx.strokeStyle = ha(rCol(z.risk), 0.5);
+            ctx.lineWidth = 1;
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = rCol(z.risk);
+            ctx.font = "bold 9px Space Mono,monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(z.cases, cx, cy);
+          });
+        }
+        zones.forEach((z, i) => {
+          const [cx, cy] = ll2xy(z.lat, z.lng, W, H);
+          const sel = i === selZone;
+          const r = sel ? 10 : 7;
+          if (sel) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+            ctx.strokeStyle = ha(rCol(z.risk || 0), 0.5);
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = rCol(z.risk || 0);
+          ctx.fill();
+          ctx.fillStyle = "rgba(232,234,242,.55)";
+          ctx.font = `${sel ? "500 " : ""}10px DM Sans,sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(z.name, cx, cy + 12);
+        });
+        ctx.fillStyle = "rgba(138,144,168,.25)";
+        ctx.font = "8px Space Mono,monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("Coimbatore · WGS84", 5, H - 3);
+      }
+      document.getElementById("dmap").addEventListener("click", (e) => {
+        const cv = document.getElementById("dmap");
+        const rect = cv.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (cv.width / rect.width),
+          y = (e.clientY - rect.top) * (cv.height / rect.height);
+        let best = -1,
+          bd = 30;
+        zones.forEach((z, i) => {
+          const [cx, cy] = ll2xy(z.lat, z.lng, cv.width, cv.height);
+          const d = Math.hypot(x - cx, y - cy);
+          if (d < bd) {
+            bd = d;
+            best = i;
+          }
+        });
+        if (best >= 0) {
+          selZone = best;
+          renderZoneList();
+          drawDashMap();
+        }
+      });
+      function setDV(v, btn) {
+        dashView = v;
+        document
+          .querySelectorAll(".vb")
+          .forEach((b) => b.classList.remove("on"));
+        btn.classList.add("on");
+        drawDashMap();
+      }
+
+      function renderZoneList() {
+        const sorted = [...zones].sort((a, b) => (b.risk || 0) - (a.risk || 0));
+        document.getElementById("zC").textContent = zones.length + " zones";
+        document.getElementById("zList").innerHTML = sorted
+          .map(
+            (z) => `
+    <div class="zi${zones.indexOf(z) === selZone ? " sel" : ""}" onclick="selZ(${zones.indexOf(z)})">
+      <div class="zdot" style="background:${rCol(z.risk || 0)}"></div>
+      <span class="zn">${z.name}</span>
+      <span class="zc">${z.cases}</span>
+      <span class="rb ${rBadge(z.risk || 0)}">${rLbl(z.risk || 0)}</span>
+    </div>`,
+          )
+          .join("");
+      }
+      function selZ(i) {
+        selZone = i;
+        renderZoneList();
+        drawDashMap();
+      }
+
+      function initTrendChart() {
+        const now = new Date();
+        const labels = [];
+        const hist = [];
+        let b = 80;
+        for (let i = -7; i <= 0; i++) {
+          const d = new Date(now);
+          d.setDate(d.getDate() + i);
+          labels.push(
+            d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+          );
+          b += Math.round((Math.random() - 0.35) * 14);
+          b = Math.max(40, b);
+          hist.push(b);
+        }
+        const fc = [hist[hist.length - 1]];
+        for (let i = 1; i <= 3; i++)
+          fc.push(Math.round(fc[fc.length - 1] * 1.11));
+        const fcL = [];
+        for (let i = 1; i <= 3; i++) {
+          const d = new Date(now);
+          d.setDate(d.getDate() + i);
+          fcL.push(
+            d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+          );
+        }
+        const allL = [...labels, ...fcL.slice(1)];
+        if (tChart) tChart.destroy();
+        tChart = new Chart(document.getElementById("tChart"), {
+          type: "line",
+          data: {
+            labels: allL,
+            datasets: [
+              {
+                label: "Cases",
+                data: [...hist, ...Array(3).fill(null)],
+                borderColor: "#378ADD",
+                borderWidth: 2,
+                pointRadius: 2,
+                pointBackgroundColor: "#378ADD",
+                tension: 0.3,
+                fill: false,
+              },
+              {
+                label: "Forecast",
+                data: [...Array(hist.length - 1).fill(null), ...fc],
+                borderColor: "#ff4b6e",
+                borderWidth: 2,
+                borderDash: [5, 3],
+                pointRadius: 2,
+                pointBackgroundColor: "#ff4b6e",
+                tension: 0.3,
+                fill: false,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: {
+                ticks: { font: { size: 7 }, color: "#4a5070" },
+                grid: { color: "rgba(42,48,80,.35)" },
+              },
+              y: {
+                ticks: { font: { size: 7 }, color: "#4a5070" },
+                grid: { color: "rgba(42,48,80,.35)" },
+              },
+            },
+            animation: { duration: 300 },
+          },
+        });
+        document.getElementById("fcV").textContent = fc[2];
+      }
+
+      // ══════════════════════════════
+      //  HEATMAP GENERATOR — LEAFLET
+      // ══════════════════════════════
+      const CMAPS = {
+        THERMAL: {
+          stops: [
+            [0, 0, 0, 0],
+            [0, 0, 180, 80],
+            [180, 0, 120, 160],
+            [255, 60, 0, 220],
+            [255, 200, 0, 255],
+            [255, 255, 255, 255],
+          ],
+        },
+        PLASMA: {
+          stops: [
+            [0, 0, 0, 0],
+            [80, 0, 140, 80],
+            [180, 20, 100, 160],
+            [240, 80, 20, 220],
+            [255, 180, 0, 255],
+            [255, 255, 100, 255],
+          ],
+        },
+        INFERNO: {
+          stops: [
+            [0, 0, 0, 0],
+            [40, 0, 80, 80],
+            [160, 20, 60, 160],
+            [240, 100, 0, 220],
+            [255, 200, 40, 255],
+            [255, 255, 200, 255],
+          ],
+        },
+        VIRIDIS: {
+          stops: [
+            [0, 0, 0, 0],
+            [30, 50, 120, 80],
+            [20, 140, 140, 160],
+            [40, 200, 80, 220],
+            [180, 220, 20, 255],
+            [255, 240, 80, 255],
+          ],
+        },
+      };
+      let leafletMap = null,
+        leafletMarkers = [];
+
+      function buildLUT(cmap) {
+        const lut = new Uint8ClampedArray(256 * 4),
+          stops = CMAPS[cmap].stops;
+        for (let i = 0; i < 256; i++) {
+          const t = i / 255;
+          let r = 0,
+            g = 0,
+            b = 0,
+            a = 0;
+          for (let s = 0; s < stops.length - 1; s++) {
+            const t0 = stops[s][3] / 255,
+              t1 = stops[s + 1][3] / 255;
+            if (t >= t0 && t <= t1) {
+              const f = (t - t0) / (t1 - t0);
+              r = stops[s][0] + (stops[s + 1][0] - stops[s][0]) * f;
+              g = stops[s][1] + (stops[s + 1][1] - stops[s][1]) * f;
+              b = stops[s][2] + (stops[s + 1][2] - stops[s][2]) * f;
+              a = stops[s][3] + (stops[s + 1][3] - stops[s][3]) * f;
+              break;
+            }
+          }
+          lut[i * 4] = r;
+          lut[i * 4 + 1] = g;
+          lut[i * 4 + 2] = b;
+          lut[i * 4 + 3] = a;
+        }
+        return lut;
+      }
+
+      function initLeafletMap() {
+        if (leafletMap) {
+          leafletMap.remove();
+          leafletMap = null;
+        }
+        const mapDiv = document.getElementById("leafletMap");
+        leafletMap = L.map("leafletMap", {
+          zoomControl: true,
+          attributionControl: true,
+        }).setView([11.04, 77.0], 12);
+        L.tileLayer(
+          "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+          {
+            attribution:
+              '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+            subdomains: "abcd",
+            maxZoom: 19,
+          },
+        ).addTo(leafletMap);
+        leafletMap.on("move zoom moveend zoomend", () => {
+          doRender();
+        });
+        leafletMap.on("mousemove", (e) => {
+          document.getElementById("cLat").textContent = e.latlng.lat.toFixed(4);
+          document.getElementById("cLng").textContent = e.latlng.lng.toFixed(4);
+          let r = "—";
+          zones.forEach((z) => {
+            if (Math.hypot(z.lat - e.latlng.lat, z.lng - e.latlng.lng) < 0.012)
+              r = z.risk || 0;
+          });
+          document.getElementById("cRisk").textContent = r;
+        });
+        leafletMap.on("click", (e) => {
+          const lat = e.latlng.lat.toFixed(4),
+            lng = e.latlng.lng.toFixed(4);
+          if (hmMode === "erase") {
+            let best = null,
+              bd = 0.015;
+            zones.forEach((z) => {
+              const d = Math.hypot(z.lat - e.latlng.lat, z.lng - e.latlng.lng);
+              if (d < bd) {
+                bd = d;
+                best = z.id;
+              }
+            });
+            if (best) {
+              if (apiOnline)
+                fetch(API + "/api/delete/" + best, { method: "DELETE" }).catch(
+                  () => {},
+                );
+              zones = zones.filter((z) => z.id !== best);
+              hmFull();
+            }
+          } else if (hmMode === "add") {
+            document.getElementById("fLa").value = lat;
+            document.getElementById("fLo").value = lng;
+            document.getElementById("addForm").style.display = "block";
+          }
+        });
+        updateLeafletMarkers();
+        doRender();
+      }
+
+      function doRender() {
+        if (!leafletMap) return;
+        const mapDiv = document.getElementById("leafletMap");
+        const W = mapDiv.offsetWidth || 600,
+          H = mapDiv.offsetHeight || 500;
+        const c = document.getElementById("hc");
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext("2d");
+        ctx.clearRect(0, 0, W, H);
+        if (!hmLayers.heat) return;
+        const radius = parseInt(document.getElementById("slR").value);
+        const blur = parseInt(document.getElementById("slB").value);
+        const opacity = parseInt(document.getElementById("slO").value) / 100;
+        const intensity = parseInt(document.getElementById("slI").value) / 100;
+        const off = document.createElement("canvas");
+        off.width = W;
+        off.height = H;
+        const oc = off.getContext("2d");
+        zones.forEach((z) => {
+          const pt = leafletMap.latLngToContainerPoint([z.lat, z.lng]);
+          const x = pt.x,
+            y = pt.y;
+          const w = (z.risk / 100) * intensity;
+          const r = radius * (0.6 + w * 0.8);
+          for (let p = 0; p < 3; p++) {
+            const gr = oc.createRadialGradient(
+              x,
+              y,
+              0,
+              x,
+              y,
+              r * (0.5 + p * 0.25),
+            );
+            const a = (w * (0.5 - p * 0.12)).toFixed(2);
+            gr.addColorStop(0, `rgba(255,255,255,${a})`);
+            gr.addColorStop(0.4, `rgba(255,255,255,${(a * 0.5).toFixed(2)})`);
+            gr.addColorStop(1, "rgba(255,255,255,0)");
+            oc.beginPath();
+            oc.arc(x, y, r * (0.5 + p * 0.25), 0, Math.PI * 2);
+            oc.fillStyle = gr;
+            oc.fill();
+          }
+        });
+        const img = oc.getImageData(0, 0, W, H);
+        const d = img.data;
+        const lut = buildLUT(hmCmap);
+        for (let i = 0; i < d.length; i += 4) {
+          const v = d[i];
+          d[i] = lut[v * 4];
+          d[i + 1] = lut[v * 4 + 1];
+          d[i + 2] = lut[v * 4 + 2];
+          d[i + 3] = Math.min(255, lut[v * 4 + 3]);
+        }
+        oc.putImageData(img, 0, 0);
+        if (blur > 0) ctx.filter = `blur(${blur}px)`;
+        ctx.globalAlpha = opacity;
+        ctx.drawImage(off, 0, 0);
+        ctx.filter = "none";
+        ctx.globalAlpha = 1;
+      }
+
+      function updateLeafletMarkers() {
+        if (!leafletMap) return;
+        leafletMarkers.forEach((m) => leafletMap.removeLayer(m));
+        leafletMarkers = [];
+        if (!hmLayers.markers) return;
+        zones.forEach((z) => {
+          const col = rCol(z.risk || 0);
+          const sel = hmSelPt === z.id;
+          const m = L.circleMarker([z.lat, z.lng], {
+            radius: sel ? 13 : 9,
+            fillColor: col,
+            color: "#0d0f14",
+            weight: sel ? 3 : 1.5,
+            opacity: 1,
+            fillOpacity: 0.92,
+          });
+          m.bindTooltip(
+            `<strong>${z.name}</strong><br>Cases: ${z.cases}<br>Risk score: ${z.risk || 0}`,
+            {
+              permanent: false,
+              direction: "top",
+              className: "flutwin-tooltip",
+              offset: [0, -4],
+            },
+          );
+          m.on("click", () => hmSel(z.id));
+          m.addTo(leafletMap);
+          leafletMarkers.push(m);
+          if (hmLayers.markers) {
+            const icon = L.divIcon({
+              className: "",
+              html: `<div style="font-family:Space Mono,monospace;font-size:9px;font-weight:700;color:#0d0f14;text-align:center;line-height:1;margin-top:${sel ? 4 : 3}px">${z.cases}</div>`,
+              iconSize: [20, 20],
+              iconAnchor: [10, 10],
+            });
+            const lbl = L.marker([z.lat, z.lng], { icon, interactive: false });
+            lbl.addTo(leafletMap);
+            leafletMarkers.push(lbl);
+          }
+        });
+      }
+
+      function drawOverlay() {
+        updateLeafletMarkers();
+      }
+      function hmFull() {
+        if (!leafletMap) initLeafletMap();
+        else {
+          doRender();
+          updateLeafletMarkers();
+        }
+        hmUpdateStats();
+        hmRenderList();
+      }
+      function onSl() {
+        document.getElementById("vR").textContent =
+          document.getElementById("slR").value;
+        document.getElementById("vB").textContent =
+          document.getElementById("slB").value;
+        document.getElementById("vO").textContent =
+          document.getElementById("slO").value;
+        document.getElementById("vI").textContent =
+          document.getElementById("slI").value;
+        document.getElementById("tbR").textContent =
+          document.getElementById("slR").value + "px";
+        document.getElementById("tbO").textContent = (
+          document.getElementById("slO").value / 100
+        ).toFixed(2);
+        doRender();
+      }
+      function setHM(m, btn) {
+        hmMode = m;
+        document
+          .querySelectorAll(".mb")
+          .forEach((b) => b.classList.remove("on"));
+        btn.classList.add("on");
+        document.getElementById("cMode").textContent = m.toUpperCase();
+        document.getElementById("addForm").style.display =
+          m === "add" ? "block" : "none";
+        if (leafletMap)
+          leafletMap.getContainer().style.cursor =
+            m === "add" ? "crosshair" : m === "erase" ? "not-allowed" : "grab";
+      }
+      function togLy(l, btn) {
+        hmLayers[l] = !hmLayers[l];
+        btn.className = "tog " + (hmLayers[l] ? "on" : "off");
+        if (l === "markers") updateLeafletMarkers();
+        else doRender();
+      }
+      function setCmap(k, el) {
+        hmCmap = k;
+        document
+          .querySelectorAll(".cmi")
+          .forEach((e) => e.classList.remove("on"));
+        el.classList.add("on");
+        document.getElementById("tbC").textContent = k;
+        doRender();
+      }
+      function buildCmapGrid() {
+        document.getElementById("cmGrid").innerHTML = Object.keys(CMAPS)
+          .map((k) => {
+            const stops = CMAPS[k].stops;
+            const grad = `linear-gradient(to right,${stops.map((s) => `rgb(${s[0]},${s[1]},${s[2]})`).join(",")})`;
+            return `<div class="cmi${k === hmCmap ? " on" : ""}" onclick="setCmap('${k}',this)"><div class="cmbar" style="background:${grad}"></div><div class="cmlbl">${k}</div></div>`;
+          })
+          .join("");
+      }
+      function hmRenderList() {
+        document.getElementById("ptC").textContent = zones.length;
+        document.getElementById("ptList").innerHTML = [...zones]
+          .sort((a, b) => (b.risk || 0) - (a.risk || 0))
+          .map(
+            (z) =>
+              `<div class="pt${hmSelPt === z.id ? " sel" : ""}" onclick="hmSel(${z.id})"><div class="pth"><div class="ptd" style="background:${rCol(z.risk || 0)}"></div><span class="ptn">${z.name}</span><span class="ptx" onclick="hmDel(event,${z.id})">×</span></div><div class="ptll">${z.lat.toFixed(4)}°N ${z.lng.toFixed(4)}°E</div><div class="ptbr"><div class="ptbg"><div class="ptbf" style="width:${z.risk || 0}%;background:${rCol(z.risk || 0)}"></div></div><span class="ptpct">${z.risk || 0}</span></div></div>`,
+          )
+          .join("");
+      }
+      function hmSel(id) {
+        hmSelPt = hmSelPt === id ? null : id;
+        hmRenderList();
+        updateLeafletMarkers();
+      }
+      function hmDel(e, id) {
+        e.stopPropagation();
+        if (apiOnline) {
+          fetch(API + "/api/delete/" + id, { method: "DELETE" }).catch(
+            () => {},
+          );
+        }
+        zones = zones.filter((z) => z.id !== id);
+        if (hmSelPt === id) hmSelPt = null;
+        hmFull();
+      }
+      async function submitPt() {
+        const body = {
+          name: document.getElementById("fN").value || "Zone " + nextId,
+          lat: parseFloat(document.getElementById("fLa").value) || 11.0,
+          lng: parseFloat(document.getElementById("fLo").value) || 77.0,
+          cases: parseInt(document.getElementById("fCa").value) || 30,
+          population: parseInt(document.getElementById("fPo").value) || 40000,
+        };
+        if (apiOnline) {
+          try {
+            const res = await apiPost("/api/add", body);
+            zones.push(res.zone);
+            toast("Zone added to server");
+          } catch {
+            body.id = nextId++;
+            body.risk = 50;
+            body.risk_label = "Moderate";
+            zones.push(body);
+            toast("Added locally (server error)");
+          }
+        } else {
+          body.id = nextId++;
+          body.risk = Math.round((body.cases / body.population) * 14 * 1000);
+          body.risk_label = rLbl(body.risk);
+          zones.push(body);
+        }
+        ["fN", "fLa", "fLo", "fCa", "fPo"].forEach(
+          (id) => (document.getElementById(id).value = ""),
+        );
+        hmFull();
+      }
+      function hmUpdateStats() {
+        const total = zones.reduce((s, z) => s + z.cases, 0);
+        const peak = zones.reduce(
+          (a, z) => (z.cases > a.cases ? z : a),
+          zones[0],
+        );
+        document.getElementById("stC").textContent = total;
+        document.getElementById("stP").textContent = peak ? peak.name : "—";
+        document.getElementById("stM").textContent = (
+          total / zones.length
+        ).toFixed(1);
+        document.getElementById("stH").textContent = zones.filter(
+          (z) => (z.risk || 0) >= 75,
+        ).length;
+        const n = zones.length;
+        [
+          [4, (z) => (z.risk || 0) >= 75],
+          [3, (z) => (z.risk || 0) >= 55 && (z.risk || 0) < 75],
+          [2, (z) => (z.risk || 0) >= 35 && (z.risk || 0) < 55],
+          [1, (z) => (z.risk || 0) < 35],
+        ].forEach(([i, fn]) => {
+          const p = ((zones.filter(fn).length / n) * 100).toFixed(0);
+          document.getElementById("rp" + i).textContent = p + "%";
+          document.getElementById("rb" + i).style.width = p + "%";
+        });
+      }
+      function exportPNG() {
+        const c = document.getElementById("hc");
+        const a = document.createElement("a");
+        a.download = "flutwin_heatmap.png";
+        a.href = c.toDataURL("image/png");
+        a.click();
+      }
+
+      // ══════════════════════════════
+      //  DATA PAGE
+      // ══════════════════════════════
+      function renderDT() {
+        document.getElementById("dtBody").innerHTML = [...zones]
+          .sort((a, b) => (b.risk || 0) - (a.risk || 0))
+          .map(
+            (z, i) =>
+              `<tr><td style="color:var(--txt3);font-family:var(--mono)">${String(i + 1).padStart(2, "0")}</td><td>${z.name}</td><td style="font-family:var(--mono)">${z.lat.toFixed(4)}</td><td style="font-family:var(--mono)">${z.lng.toFixed(4)}</td><td style="font-family:var(--mono)">${z.cases}</td><td style="font-family:var(--mono)">${(z.population || 0).toLocaleString()}</td><td style="font-family:var(--mono)">${z.risk || 0}</td><td><span class="bdg ${z.risk >= 75 ? "b-c" : z.risk >= 55 ? "b-h" : z.risk >= 35 ? "b-m" : "b-l"}">${rLbl(z.risk || 0)}</span></td></tr>`,
+          )
+          .join("");
+      }
+      function exportCSV() {
+        const rows = zones.map(
+          (z) =>
+            `${z.name},${z.lat},${z.lng},${z.cases},${z.population || 0},${z.risk || 0}`,
+        );
+        const a = document.createElement("a");
+        a.download = "flutwin_data.csv";
+        a.href =
+          "data:text/csv;charset=utf-8," +
+          encodeURIComponent(
+            "name,lat,lng,cases,population,risk\n" + rows.join("\n"),
+          );
+        a.click();
+      }
+      function importCSV(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const lines = ev.target.result.split("\n").filter((l) => l.trim());
+          lines.slice(1).forEach((line, i) => {
+            const [name, lat, lng, cases, population, risk] = line.split(",");
+            if (name && lat && lng)
+              zones.push({
+                id: nextId++,
+                name: name.trim(),
+                lat: parseFloat(lat),
+                lng: parseFloat(lng),
+                cases: parseInt(cases) || 0,
+                population: parseInt(population) || 30000,
+                risk: Math.min(100, Math.max(0, parseInt(risk) || 0)),
+                risk_label: rLbl(parseInt(risk) || 0),
+              });
+          });
+          renderDT();
+          toast(`Imported ${lines.length - 1} records`);
+        };
+        reader.readAsText(file);
+      }
+      async function uploadToServer(e) {
+        if (!apiOnline) {
+          toast("Server offline — using local import");
+          importCSV(e);
+          return;
+        }
+        const file = e.target.files[0];
+        if (!file) return;
+        const fd = new FormData();
+        fd.append("file", file);
+        try {
+          const r = await fetch(API + "/api/upload", {
+            method: "POST",
+            body: fd,
+            signal: AbortSignal.timeout(6000),
+          });
+          const d = await r.json();
+          toast(d.message || "Upload successful");
+          await fetchZones();
+          renderZoneList();
+          drawDashMap();
+          renderDT();
+        } catch (err) {
+          toast("Upload failed: " + err.message);
+        }
+      }
+      async function refreshFromServer() {
+        if (!apiOnline) {
+          toast("Server offline");
+          return;
+        }
+        await fetchZones();
+        renderZoneList();
+        drawDashMap();
+        renderDT();
+        hmRenderList();
+        hmUpdateStats();
+        doRender();
+        updateLeafletMarkers();
+        toast("Refreshed from server");
+      }
+
+      // ══════════════════════════════
+      //  INIT
+      // ══════════════════════════════
+      window.addEventListener("resize", () => {
+        drawDashMap();
+        if (document.getElementById("p-hm").classList.contains("on")) hmFull();
+      });
+      buildCmapGrid();
+      initTrendChart();
+      checkAPI();
+      refreshAll();
+      setInterval(() => {
+        checkAPI();
+        refreshAll();
+      }, 3000);
+    </script>
+  </body>
+</html>
